@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # === 全組共用 ===
 python-dotenv>=1.0.0
 
@@ -8,4 +9,10 @@ requests>=2.31.0
 
 # === 硬體組（組員 A 開發時補上，例如 gpiozero、pygame）===
 
-# === AI 視覺組（組員 B 開發時補上，例如 opencv-python、mediapipe）===
+# === AI 視覺組（組員 B）===
+# 新版 mediapipe 已移除 mp.solutions，固定 0.10.21；它需要 numpy 1.x，所以 OpenCV 固定 4.11
+mediapipe==0.10.21
+numpy<2
+opencv-python==4.11.0.86
+opencv-contrib-python==4.11.0.86
+# 樹莓派鏡頭 picamera2 請用 apt 安裝：sudo apt install -y python3-picamera2
