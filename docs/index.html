@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FocusPi 雲端專注儀表板</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f4f6f9; margin: 0; padding: 24px; color: #222; }
+    .container { max-width: 960px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+    h1 { margin: 0; }
+    .controls { display: flex; align-items: center; gap: 8px; }
+    input[type="date"] { padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; }
+    button { padding: 8px 14px; background: #2563eb; color: #fff; border: none; border-radius: 8px; cursor: pointer; font-size: 0.95rem; }
+    button:hover { background: #1d4ed8; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    .card-title { font-size: 0.9rem; color: #666; margin-bottom: 8px; }
+    .card-value { font-size: 2rem; font-weight: bold; color: #2563eb; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 2fr; gap: 16px; }
+    @media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 10px; text-align: left; border-bottom: 1px solid #eee; }
+    th { color: #555; }
+    .badge { padding: 3px 8px; border-radius: 6px; font-size: 0.8rem; font-weight: 600; }
+    .COMPLETED { background: #dcfce7; color: #166534; }
+    .ABORTED { background: #fee2e2; color: #991b1b; }
+    .empty-msg { color: #888; text-align: center; padding: 24px 0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>🍅 FocusPi 雲端儀表板</h1>
+      <div class="controls">
+        <input type="date" id="date-picker">
+        <button onclick="loadCloudData()">重新整理</button>
+      </div>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <div class="card-title">完成蕃茄鐘</div>
+        <div class="card-value"><span id="completed-count">0</span> 顆</div>
+      </div>
+      <div class="card">
+        <div class="card-title">有效專注時間</div>
+        <div class="card-value"><span id="focus-min">0</span> 分鐘</div>
+      </div>
+      <div class="card">
+        <div class="card-title">滑手機次數</div>
+        <div class="card-value" style="color:#dc2626;"><span id="phone-count">0</span> 次</div>
+      </div>
+      <div class="card">
+        <div class="card-title">打瞌睡次數</div>
+        <div class="card-value" style="color:#d97706;"><span id="sleep-count">0</span> 次</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">分心來源分佈</div>
+        <canvas id="distractionChart"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-title">當日專注紀錄</div>
+        <table>
+          <thead>
+            <tr>
+              <th>場次 ID</th>
+              <th>結束時間</th>
+              <th>專注(分)</th>
+              <th>分心次數</th>
+              <th>狀態</th>
+            </tr>
+          </thead>
+          <tbody id="sessions-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 請換成你的 AWS Lambda Function URL（結尾不要加斜線）
+    const AWS_API_URL = "https://z4rjh3a5xncqpitwx4lmjslitm0zvlkv.lambda-url.ap-southeast-2.on.aws/";
+    const AWS_API_KEY = "1234";
+    let chartInstance = null;
+
+    // 預設日期設為今天（台灣時區）
+    const datePicker = document.getElementById("date-picker");
+    const todayStr = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" });
+    datePicker.value = todayStr;
+    datePicker.addEventListener("change", loadCloudData);
+
+    async function loadCloudData() {
+      const targetDate = datePicker.value;
+      const tbody = document.getElementById("sessions-body");
+      tbody.innerHTML = '<tr><td colspan="5" class="empty-msg">載入雲端資料中...</td></tr>';
+
+      try {
+        const res = await fetch(`${AWS_API_URL}?date=${targetDate}`);
+        const data = await res.json();
+        const items = data.items || [];
+
+        const sessions = items.filter(i => i.type === "SESSION");
+        const events = items.filter(i => i.type === "EVENT");
+
+        // 統計卡片數據
+        const completedCount = sessions.filter(s => s.status === "COMPLETED").length;
+        const totalFocusSec = sessions.reduce((sum, s) => sum + Number(s.actual_sec || 0), 0);
+
+        const phoneCnt = events.filter(e => e.event_type === "PHONE").length;
+        const sleepCnt = events.filter(e => e.event_type === "SLEEP").length;
+        const awayCnt = events.filter(e => e.event_type === "AWAY").length;
+
+        document.getElementById("completed-count").textContent = completedCount;
+        document.getElementById("focus-min").textContent = (totalFocusSec / 60).toFixed(1);
+        document.getElementById("phone-count").textContent = phoneCnt;
+        document.getElementById("sleep-count").textContent = sleepCnt;
+
+        // 繪製圓餅圖
+        const ctx = document.getElementById("distractionChart").getContext("2d");
+        if (chartInstance) chartInstance.destroy();
+        chartInstance = new Chart(ctx, {
+          type: "doughnut",
+          data: {
+            labels: ["滑手機", "打瞌睡", "離席"],
+            datasets: [{
+              data: [phoneCnt, sleepCnt, awayCnt],
+              backgroundColor: ["#ef4444", "#f59e0b", "#94a3b8"]
+            }]
+          }
+        });
+
+        // 計算每場的分心次數並渲染表格
+        if (sessions.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" class="empty-msg">這天還沒有專注紀錄</td></tr>';
+          return;
+        }
+
+        const eventCountBySession = {};
+        events.forEach(e => {
+          const sid = String(e.session_id);
+          eventCountBySession[sid] = (eventCountBySession[sid] || 0) + 1;
+        });
+
+        sessions.sort((a, b) => String(b.end_time).localeCompare(String(a.end_time)));
+
+        tbody.innerHTML = sessions.map(s => `
+          <tr>
+            <td>#${s.session_id}</td>
+            <td>${String(s.end_time || "").replace("T", " ")}</td>
+            <td>${(Number(s.actual_sec || 0) / 60).toFixed(1)}</td>
+            <td>${eventCountBySession[String(s.session_id)] || 0}</td>
+            <td><span class="badge ${s.status}">${s.status}</span></td>
+          </tr>
+        `).join("");
+      } catch (err) {
+        console.error(err);
+        tbody.innerHTML = '<tr><td colspan="5" class="empty-msg">無法連線至 AWS，請確認 Function URL 與 CORS 設定</td></tr>';
+      }
+    }
+
+    loadCloudData();
+    setInterval(loadCloudData, 30000); // 每 30 秒自動更新一次
+  </script>
+</body>
+</html>
