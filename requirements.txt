@@ -1,0 +1,11 @@
+# === 全組共用 ===
+python-dotenv>=1.0.0
+
+# === 軟體組（組員 C）===
+flask>=3.0.0
+line-bot-sdk>=3.0.0
+requests>=2.31.0
+
+# === 硬體組（組員 A 開發時補上，例如 gpiozero、pygame）===
+
+# === AI 視覺組（組員 B 開發時補上，例如 opencv-python、mediapipe）===

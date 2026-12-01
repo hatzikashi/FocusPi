@@ -1,0 +1,22 @@
+# Python 虛擬環境與快取
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# 環境變數與金鑰（絕對不要推上 GitHub）
+.env
+.env.local
+
+# 本機資料庫與測試紀錄（保留 data/.gitkeep）
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+*.log
+
+# 系統與編輯器暫存檔
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
