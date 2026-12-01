@@ -121,6 +121,28 @@ def get_today_summary() -> dict:
         "events": events_summary,
     }
 
+def get_recent_sessions(limit: int = 10) -> list[dict]:
+    """查詢最近幾場蕃茄鐘與各場分心次數（供儀表板表格顯示）"""
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT
+                s.id,
+                s.task_name,
+                s.planned_sec,
+                s.actual_sec,
+                s.start_time,
+                s.status,
+                COUNT(e.id) AS distraction_count
+            FROM sessions s
+            LEFT JOIN events e ON s.id = e.session_id
+            GROUP BY s.id
+            ORDER BY s.id DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+    return [dict(row) for row in rows]
 
 # === 獨立測試區：直接執行這支檔案時，塞入一筆假資料驗證 ===
 if __name__ == "__main__":
