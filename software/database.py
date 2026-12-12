@@ -2,6 +2,7 @@ import os
 import sqlite3
 from datetime import datetime, timedelta
 from dotenv import load_dotenv
+from software.aws_sync import push_record
 
 load_dotenv()
 DB_PATH = os.getenv("DB_PATH", "data/focus_pi.db")
@@ -96,6 +97,16 @@ def log_event(session_id: int, event_type: str, duration_sec: int = 0) -> None:
             (session_id, event_type, now, duration_sec),
         )
 
+        push_record({
+            "date": now[:10],
+            "record_id": f"EVENT#{now}#S{session_id}",
+            "type": "EVENT",
+            "session_id": session_id,
+            "event_type": event_type,
+            "duration_sec": duration_sec,
+            "timestamp": now,
+        })
+
 
 def end_session(session_id: int, actual_sec: int, completed: bool = True) -> None:
     """結束蕃茄鐘，更新實際專注秒數與最終狀態"""
@@ -110,6 +121,16 @@ def end_session(session_id: int, actual_sec: int, completed: bool = True) -> Non
             """,
             (actual_sec, now, status, session_id),
         )
+
+        push_record({
+            "date": now[:10],
+            "record_id": f"SESSION#{session_id}",
+            "type": "SESSION",
+            "session_id": session_id,
+            "actual_sec": actual_sec,
+            "status": status,
+            "end_time": now,
+        })
 
 
 def get_today_summary() -> dict:
