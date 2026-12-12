@@ -207,7 +207,7 @@ main.py（系統大腦／狀態機）
 
 | 負責模組 | 核心職責 | 檔案目錄 | 建議 Git 分支 | 負責人 |
 | --- | --- | --- | --- | --- |
-| **硬體與核心組** | 按鈕、觸控螢幕、LED、蜂鳴器、白噪音、蕃茄鐘狀態機 | `main.py`、`hardware/`、`assets/` | `feat/hardware` | 戴睿真 |
+| **硬體與核心組** | 按鈕、觸控螢幕、蜂鳴器、白噪音、蕃茄鐘狀態機 | `main.py`、`hardware/`、`assets/` | `feat/hardware` | 戴睿真 |
 | **AI 視覺組** | 鏡頭串流、手機辨識、打瞌睡偵測、防誤判緩衝 | `vision/` | `feat/vision` | 蘇晏婷 |
 | **軟體數據組** | SQLite 資料庫、LINE Bot 推播與告狀、Web 儀表板 | `software/` | `feat/software` | 張宜靜 |
 | **共用契約** | 狀態常數、全域設定、環境變數範本 | `shared/`、`.env.example` | `main`（PR 協調） | 共同維護 |
