@@ -1,11 +1,19 @@
 import os
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from dotenv import load_dotenv
 from software.aws_sync import push_record
 
 load_dotenv()
 DB_PATH = os.getenv("DB_PATH", "data/focus_pi.db")
+
+# 手機設定頁可調整的參數（第一次建表時寫入預設值，之後以資料庫為準）
+DEFAULT_SETTINGS = {
+    "focus_min": int(os.getenv("FOCUS_DURATION_SEC", 1500)) // 60,
+    "break_min": int(os.getenv("BREAK_DURATION_SEC", 300)) // 60,
+    "current_subject": "一般專注",
+    "snitch_threshold": 3,      # 單次蕃茄鐘分心幾次就觸發 LINE 告狀
+}
 
 
 def get_connection() -> sqlite3.Connection:
@@ -41,6 +49,26 @@ def init_db() -> None:
                 FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
             );
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS subjects (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                color TEXT NOT NULL DEFAULT '#2563eb',
+                emoji TEXT NOT NULL DEFAULT '📘',
+                created_at TEXT NOT NULL
+            );
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+        """)
+        for key, value in DEFAULT_SETTINGS.items():
+            conn.execute(
+                "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
+                (key, str(value)),
+            )
 
 
 def start_session(planned_sec: int = 1500, task_name: str = "一般專注") -> int:
@@ -164,6 +192,128 @@ def get_recent_sessions(limit: int = 10) -> list[dict]:
             (limit,),
         ).fetchall()
     return [dict(row) for row in rows]
+
+# === 科目管理（手機設定頁使用）===
+
+def list_subjects() -> list[dict]:
+    """列出所有科目"""
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT id, name, color, emoji FROM subjects ORDER BY id"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def add_subject(name: str, color: str = "#2563eb", emoji: str = "📘") -> int:
+    """新增科目，回傳科目 id；名稱重複時丟出 ValueError"""
+    name = name.strip()
+    if not name:
+        raise ValueError("科目名稱不可空白")
+    now = datetime.now().isoformat(timespec="seconds")
+    try:
+        with get_connection() as conn:
+            cursor = conn.execute(
+                "INSERT INTO subjects (name, color, emoji, created_at) VALUES (?, ?, ?, ?)",
+                (name, color, emoji, now),
+            )
+            return cursor.lastrowid
+    except sqlite3.IntegrityError:
+        raise ValueError(f"科目「{name}」已存在")
+
+
+def delete_subject(subject_id: int) -> None:
+    """刪除科目（已記錄的蕃茄鐘仍保留原本的 task_name）"""
+    with get_connection() as conn:
+        conn.execute("DELETE FROM subjects WHERE id = ?", (subject_id,))
+
+
+# === 設定（main.py 開始蕃茄鐘時讀取）===
+
+def get_settings() -> dict:
+    """取得目前設定；數字欄位轉成 int"""
+    with get_connection() as conn:
+        rows = conn.execute("SELECT key, value FROM settings").fetchall()
+    result = {k: v for k, v in DEFAULT_SETTINGS.items()}
+    for row in rows:
+        default = DEFAULT_SETTINGS.get(row["key"])
+        result[row["key"]] = int(row["value"]) if isinstance(default, int) else row["value"]
+    return result
+
+
+def update_settings(changes: dict) -> dict:
+    """更新設定（只接受 DEFAULT_SETTINGS 裡有的欄位），回傳更新後的完整設定"""
+    with get_connection() as conn:
+        for key, value in changes.items():
+            if key not in DEFAULT_SETTINGS:
+                raise ValueError(f"不支援的設定欄位：{key}")
+            if isinstance(DEFAULT_SETTINGS[key], int):
+                value = int(value)
+                if value <= 0:
+                    raise ValueError(f"{key} 必須大於 0")
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (key, str(value)),
+            )
+    return get_settings()
+
+
+# === 科目時間分析 ===
+
+def get_subject_stats(days: int = 7) -> list[dict]:
+    """最近 N 天各科目的專注分鐘、場次與分心次數（依專注時間排序）"""
+    since = (datetime.now() - timedelta(days=days - 1)).strftime("%Y-%m-%d")
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT
+                task_name AS subject,
+                COUNT(*) AS sessions,
+                COALESCE(SUM(actual_sec), 0) AS focus_sec,
+                SUM(dc) AS distractions
+            FROM (
+                SELECT s.task_name, s.actual_sec,
+                       (SELECT COUNT(*) FROM events e WHERE e.session_id = s.id) AS dc
+                FROM sessions s
+                WHERE s.start_time >= ?
+            )
+            GROUP BY task_name
+            ORDER BY focus_sec DESC
+            """,
+            (since,),
+        ).fetchall()
+    return [
+        {
+            "subject": r["subject"],
+            "sessions": r["sessions"],
+            "focus_min": round(r["focus_sec"] / 60, 1),
+            "distractions": r["distractions"],
+        }
+        for r in rows
+    ]
+
+
+def get_daily_subject_minutes(days: int = 7) -> dict:
+    """最近 N 天每天各科目的專注分鐘（給堆疊長條圖用）"""
+    start = datetime.now() - timedelta(days=days - 1)
+    dates = [(start + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(days)]
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT substr(start_time, 1, 10) AS day, task_name, SUM(actual_sec) AS sec
+            FROM sessions
+            WHERE start_time >= ?
+            GROUP BY day, task_name
+            """,
+            (dates[0],),
+        ).fetchall()
+    series: dict[str, list[float]] = {}
+    for r in rows:
+        series.setdefault(r["task_name"], [0.0] * days)
+        if r["day"] in dates:
+            series[r["task_name"]][dates.index(r["day"])] = round(r["sec"] / 60, 1)
+    return {"dates": dates, "series": series}
+
 
 # === 獨立測試區：直接執行這支檔案時，塞入一筆假資料驗證 ===
 if __name__ == "__main__":
