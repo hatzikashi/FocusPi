@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#111625">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>FocusPi 雲端專注儀表板</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg-main: #111625;
+      --bg-card: #1a2138;
+      --bg-elevated: #232c47;
+      --border-subtle: rgba(148, 163, 184, 0.16);
+      --neon-pink: #e855b5;
+      --neon-pink-glow: rgba(232, 85, 181, 0.35);
+      --neon-cyan: #38bdf8;
+      --neon-cyan-glow: rgba(56, 189, 248, 0.28);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --danger: #fb7185;
+      --warning: #fbbf24;
+      --success: #34d399;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, "Noto Sans TC", sans-serif;
+      background: radial-gradient(circle at top right, #1e2442 0%, var(--bg-main) 55%);
+      background-attachment: fixed;
+      margin: 0;
+      color: var(--text-primary);
+      padding: 16px 16px calc(84px + env(safe-area-inset-bottom));
+      min-height: 100vh;
+    }
+    .container { max-width: 960px; margin: 0 auto; }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    h1 {
+      margin: 4px 0 6px;
+      font-size: 1.55rem;
+      letter-spacing: 0.03em;
+      color: var(--text-primary);
+      text-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+    }
+    h2 {
+      font-size: 1.1rem;
+      margin: 0 0 12px;
+      color: var(--text-primary);
+      letter-spacing: 0.02em;
+    }
+    .subtitle { color: var(--text-secondary); font-size: 0.88rem; margin: 0; }
+
+    .cloud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: var(--neon-cyan);
+      font-weight: 600;
+      vertical-align: middle;
+      margin-left: 8px;
+      text-shadow: none;
+    }
+    .cloud-pill .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 8px var(--success);
+    }
+    .cloud-pill.offline {
+      background: rgba(251, 113, 133, 0.16);
+      border-color: rgba(251, 113, 133, 0.5);
+      color: var(--danger);
+    }
+    .cloud-pill.offline .dot {
+      background: var(--danger);
+      box-shadow: 0 0 8px var(--danger);
+    }
+
+    .controls { display: flex; align-items: center; gap: 8px; }
+    input[type="date"] {
+      font: inherit;
+      font-size: 14px;
+      padding: 8px 12px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 12px;
+      background: var(--bg-card);
+      color: var(--text-primary);
+      color-scheme: dark;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    input[type="date"]:focus {
+      border-color: var(--neon-pink);
+      box-shadow: 0 0 0 3px rgba(232, 85, 181, 0.2);
+    }
+    button.btn {
+      font: inherit;
+      font-size: 14px;
+      padding: 9px 16px;
+      border: 1px solid var(--neon-pink);
+      border-radius: 12px;
+      background: linear-gradient(135deg, #d946ef, #e855b5);
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 0 14px var(--neon-pink-glow);
+      transition: transform 0.15s, box-shadow 0.2s, filter 0.2s;
+    }
+    button.btn:hover {
+      filter: brightness(1.08);
+      box-shadow: 0 0 18px rgba(232, 85, 181, 0.55);
+    }
+    button.btn:active { transform: scale(0.96); }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--bg-card);
+      padding: 16px;
+      border-radius: 16px;
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+      margin-bottom: 16px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .cards .card {
+      margin-bottom: 0;
+      position: relative;
+    }
+    .cards .card:first-child {
+      border-color: rgba(232, 85, 181, 0.65);
+      box-shadow: 0 0 18px rgba(232, 85, 181, 0.16), 0 6px 20px rgba(0, 0, 0, 0.32);
+    }
+    .cards .card:hover {
+      border-color: rgba(56, 189, 248, 0.5);
+    }
+    .card-title {
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+      letter-spacing: 0.02em;
+    }
+    .card-value {
+      font-size: 1.85rem;
+      font-weight: 700;
+      color: var(--neon-cyan);
+      text-shadow: 0 0 12px var(--neon-cyan-glow);
+    }
+    .cards .card:first-child .card-value {
+      color: var(--neon-pink);
+      text-shadow: 0 0 12px var(--neon-pink-glow);
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 2fr; gap: 16px; }
+    @media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td {
+      padding: 11px 8px;
+      text-align: left;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+      white-space: nowrap;
+    }
+    th {
+      color: var(--text-secondary);
+      font-weight: 600;
+      font-size: 0.82rem;
+    }
+    tbody tr:hover { background: rgba(56, 189, 248, 0.06); }
+    .badge {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+    }
+    .COMPLETED {
+      background: rgba(52, 211, 153, 0.16);
+      color: var(--success);
+      border: 1px solid rgba(52, 211, 153, 0.4);
+    }
+    .IN_PROGRESS {
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--neon-cyan);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+    .ABORTED {
+      background: rgba(251, 113, 133, 0.16);
+      color: var(--danger);
+      border: 1px solid rgba(251, 113, 133, 0.4);
+    }
+    .empty-msg { color: var(--text-secondary); text-align: center; padding: 24px 0; }
+
+    /* 底部導覽列 */
+    .page { display: none; }
+    .page.active { display: block; }
+    nav.tabs {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(17, 22, 37, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid rgba(148, 163, 184, 0.18);
+      display: flex;
+      box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.45);
+      padding-bottom: env(safe-area-inset-bottom);
+      z-index: 10;
+    }
+    nav.tabs button {
+      flex: 1;
+      border: 0;
+      background: none;
+      padding: 10px 0 12px;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+    nav.tabs button span { display: block; font-size: 1.35rem; margin-bottom: 2px; }
+    nav.tabs button.active {
+      color: var(--neon-pink);
+      font-weight: 700;
+      text-shadow: 0 0 10px var(--neon-pink-glow);
+    }
+
+    /* 分析頁樣式 */
+    .range-btns { display: flex; gap: 8px; margin-bottom: 14px; }
+    .range-btns button {
+      flex: 1;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      border-radius: 10px;
+      padding: 8px;
+      font: inherit;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .range-btns button.on {
+      background: rgba(232, 85, 181, 0.18);
+      border-color: var(--neon-pink);
+      color: #fff;
+      font-weight: 600;
+      box-shadow: 0 0 12px var(--neon-pink-glow);
+    }
+    .stat-row { margin: 12px 0; }
+    .stat-row .top { display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 6px; }
+    .stat-row .bar {
+      height: 10px;
+      background: var(--bg-elevated);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .stat-row .bar div { height: 100%; border-radius: 999px; }
+    .stat-row .meta { font-size: 0.76rem; color: var(--text-secondary); margin-top: 4px; }
+    .muted { color: var(--text-secondary); font-size: 0.9rem; }
+
+    /* 雲端狀態頁 */
+    .info-list { list-style: none; padding: 0; margin: 0; }
+    .info-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+      font-size: 0.92rem;
+    }
+    .info-list li:last-child { border-bottom: 0; }
+    .info-key { color: var(--text-secondary); }
+    .info-val { font-weight: 600; text-align: right; word-break: break-all; color: var(--text-primary); }
+    .notice-box {
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #e0f2fe;
+      padding: 14px 16px;
+      border-radius: 12px;
+      font-size: 0.88rem;
+      line-height: 1.6;
+    }
+    .notice-box code {
+      background: rgba(17, 22, 37, 0.7);
+      padding: 2px 6px;
+      border-radius: 6px;
+      color: var(--neon-cyan);
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 92px;
+      transform: translateX(-50%);
+      background: var(--bg-elevated);
+      border: 1px solid var(--neon-pink);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      box-shadow: 0 0 16px var(--neon-pink-glow);
+      opacity: 0;
+      transition: opacity 0.2s;
+      pointer-events: none;
+      z-index: 20;
+    }
+    .toast.show { opacity: 0.95; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="top-bar">
+      <div>
+        <h1>
+          🍅 FocusPi
+          <span class="cloud-pill" id="cloud-status-pill">
+            <span class="dot"></span>
+            <span id="cloud-status-text">AWS 雲端</span>
+          </span>
+        </h1>
+        <p class="subtitle">日期：<span id="today-date">--</span>・每 30 秒自動同步</p>
+      </div>
+      <div class="controls">
+        <input type="date" id="date-picker" aria-label="選擇日期">
+        <button class="btn" id="refresh-btn" type="button">重新整理</button>
+      </div>
+    </div>
+
+    <!-- 今日 / 單日紀錄 -->
+    <section class="page active" id="page-today">
+      <div class="cards">
+        <div class="card">
+          <div class="card-title">完成蕃茄鐘</div>
+          <div class="card-value"><span id="completed-count">0</span> 顆</div>
+        </div>
+        <div class="card">
+          <div class="card-title">有效專注</div>
+          <div class="card-value"><span id="focus-min">0</span> 分</div>
+        </div>
+        <div class="card">
+          <div class="card-title">滑手機</div>
+          <div class="card-value" style="color:#fb7185;text-shadow:0 0 12px rgba(251,113,133,0.35);"><span id="phone-count">0</span> 次</div>
+        </div>
+        <div class="card">
+          <div class="card-title">打瞌睡</div>
+          <div class="card-value" style="color:#fbbf24;text-shadow:0 0 12px rgba(251,191,36,0.35);"><span id="sleep-count">0</span> 次</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">分心來源分佈</div>
+          <canvas id="distractionChart"></canvas>
+        </div>
+        <div class="card">
+          <div class="card-title">當日專注紀錄</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>科目 / 場次</th>
+                  <th>結束時間</th>
+                  <th>專注(分)</th>
+                  <th>分心</th>
+                  <th>狀態</th>
+                </tr>
+              </thead>
+              <tbody id="sessions-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 多日分析 -->
+    <section class="page" id="page-stats">
+      <div class="card">
+        <h2>📊 專注統計排行</h2>
+        <div class="range-btns">
+          <button type="button" data-days="1">單日</button>
+          <button type="button" data-days="7" class="on">近 7 天</button>
+          <button type="button" data-days="14">近 14 天</button>
+        </div>
+        <div id="subject-bars"><p class="muted">載入雲端分析資料中...</p></div>
+      </div>
+      <div class="card">
+        <h2>📅 每日專注趨勢（分鐘）</h2>
+        <canvas id="dailyChart" height="220"></canvas>
+      </div>
+    </section>
+
+    <!-- 雲端狀態 -->
+    <section class="page" id="page-cloud">
+      <div class="card">
+        <h2>☁️ AWS 雲端同步資訊</h2>
+        <ul class="info-list">
+          <li>
+            <span class="info-key">資料來源</span>
+            <span class="info-val">AWS Lambda + DynamoDB</span>
+          </li>
+          <li>
+            <span class="info-key">連線狀態</span>
+            <span class="info-val" id="detail-status">檢查中...</span>
+          </li>
+          <li>
+            <span class="info-key">最後更新時間</span>
+            <span class="info-val" id="last-updated">--</span>
+          </li>
+          <li>
+            <span class="info-key">目前查詢日期</span>
+            <span class="info-val" id="detail-date">--</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>⚙️ 關於蕃茄鐘與科目設定</h2>
+        <div class="notice-box">
+          此網頁託管於 GitHub Pages 並直接讀取 AWS DynamoDB，即使樹莓派關機也能 24 小時查看歷史專注統計。<br><br>
+          若需要即時調整「專注時間、休息時間、LINE 告狀門檻」或「新增／切換科目」，請在樹莓派開機連線時，打開本機儀表板（<code>http://&lt;樹莓派IP&gt;:5000</code>）進行設定。
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <nav class="tabs">
+    <button type="button" data-page="today" class="active"><span>🏠</span>今日</button>
+    <button type="button" data-page="stats"><span>📊</span>分析</button>
+    <button type="button" data-page="cloud"><span>☁️</span>雲端</button>
+  </nav>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // AWS Lambda Function URL（結尾不加斜線）
+    const AWS_API_URL = "https://z4rjh3a5xncqpitwx4lmjslitm0zvlkv.lambda-url.ap-southeast-2.on.aws";
+    const PALETTE = ["#e855b5", "#38bdf8", "#34d399", "#fbbf24", "#a78bfa", "#fb7185", "#22d3ee", "#94a3b8"];
+
+    // Chart.js 深色模式全域文字與格線設定
+    Chart.defaults.color = "#cbd5e1";
+    Chart.defaults.borderColor = "rgba(148, 163, 184, 0.15)";
+
+    let distractionChart = null;
+    let dailyChart = null;
+    let statsDays = 7;
+    const dayCache = new Map();
+
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+
+    function toast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => t.classList.remove("show"), 1800);
+    }
+
+    function setCloudStatus(online, msg) {
+      const pill = $("cloud-status-pill");
+      pill.classList.toggle("offline", !online);
+      $("cloud-status-text").textContent = online ? "AWS 雲端" : "連線異常";
+      $("detail-status").textContent = msg;
+      if (online) {
+        const now = new Date().toLocaleTimeString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
+        $("last-updated").textContent = now;
+      }
+    }
+
+    function getTaipeiDateStr(offsetDays = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      return d.toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" });
+    }
+
+    function getDateRange(baseDateStr, days) {
+      const result = [];
+      const [y, m, d] = baseDateStr.split("-").map(Number);
+      const base = new Date(Date.UTC(y, m - 1, d));
+      for (let i = days - 1; i >= 0; i--) {
+        const cur = new Date(base);
+        cur.setUTCDate(base.getUTCDate() - i);
+        result.push(cur.toISOString().slice(0, 10));
+      }
+      return result;
+    }
+
+    async function fetchDateItems(dateStr, forceRefresh = false) {
+      if (!forceRefresh && dayCache.has(dateStr)) {
+        return dayCache.get(dateStr);
+      }
+      const res = await fetch(`${AWS_API_URL}?date=${encodeURIComponent(dateStr)}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const items = Array.isArray(data.items) ? data.items : [];
+      dayCache.set(dateStr, items);
+      return items;
+    }
+
+    // 預設日期設為今天（台灣時區）
+    const datePicker = $("date-picker");
+    datePicker.value = getTaipeiDateStr(0);
+
+    // ---------- 今日 / 單日 ----------
+    async function loadCloudData(forceRefresh = false) {
+      const targetDate = datePicker.value || getTaipeiDateStr(0);
+      $("today-date").textContent = targetDate;
+      $("detail-date").textContent = targetDate;
+
+      const tbody = $("sessions-body");
+      if (!dayCache.has(targetDate)) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty-msg">載入雲端資料中...</td></tr>';
+      }
+
+      try {
+        const items = await fetchDateItems(targetDate, forceRefresh);
+        setCloudStatus(true, "正常連線");
+
+        const sessions = items.filter(i => i.type === "SESSION");
+        const events = items.filter(i => i.type === "EVENT");
+
+        const completedCount = sessions.filter(s => s.status === "COMPLETED").length;
+        const totalFocusSec = sessions.reduce((sum, s) => sum + Number(s.actual_sec || 0), 0);
+
+        const phoneCnt = events.filter(e => e.event_type === "PHONE").length;
+        const sleepCnt = events.filter(e => e.event_type === "SLEEP").length;
+        const awayCnt = events.filter(e => e.event_type === "AWAY").length;
+
+        $("completed-count").textContent = completedCount;
+        $("focus-min").textContent = (totalFocusSec / 60).toFixed(1);
+        $("phone-count").textContent = phoneCnt;
+        $("sleep-count").textContent = sleepCnt;
+
+        const values = [phoneCnt, sleepCnt, awayCnt];
+        if (distractionChart) {
+          distractionChart.data.datasets[0].data = values;
+          distractionChart.update();
+        } else {
+          distractionChart = new Chart($("distractionChart"), {
+            type: "doughnut",
+            data: {
+              labels: ["滑手機", "打瞌睡", "離席"],
+              datasets: [{
+                data: values,
+                backgroundColor: ["#fb7185", "#fbbf24", "#64748b"],
+                borderColor: "#1a2138",
+                borderWidth: 2
+              }]
+            },
+            options: {
+              plugins: {
+                legend: { position: "bottom", labels: { color: "#cbd5e1" } }
+              }
+            }
+          });
+        }
+
+        if (sessions.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" class="empty-msg">這天還沒有專注紀錄</td></tr>';
+          return;
+        }
+
+        const eventCountBySession = {};
+        events.forEach(e => {
+          const sid = String(e.session_id);
+          eventCountBySession[sid] = (eventCountBySession[sid] || 0) + 1;
+        });
+
+        sessions.sort((a, b) => String(b.end_time || "").localeCompare(String(a.end_time || "")));
+
+        tbody.innerHTML = sessions.map(s => {
+          const label = s.task_name ? esc(s.task_name) : `場次 #${esc(s.session_id)}`;
+          const endTime = String(s.end_time || "").replace("T", " ").slice(5, 16) || "--";
+          return `
+            <tr>
+              <td>${label}</td>
+              <td>${esc(endTime)}</td>
+              <td>${(Number(s.actual_sec || 0) / 60).toFixed(1)}</td>
+              <td>${eventCountBySession[String(s.session_id)] || 0}</td>
+              <td><span class="badge ${esc(s.status)}">${esc(s.status)}</span></td>
+            </tr>
+          `;
+        }).join("");
+      } catch (err) {
+        console.error(err);
+        setCloudStatus(false, "無法連線至 AWS");
+        tbody.innerHTML = '<tr><td colspan="5" class="empty-msg">無法連線至 AWS，請確認 Function URL 與 CORS 設定</td></tr>';
+      }
+    }
+
+    // ---------- 多日分析 ----------
+    async function loadStats(forceRefresh = false) {
+      const baseDate = datePicker.value || getTaipeiDateStr(0);
+      const dates = getDateRange(baseDate, statsDays);
+      $("subject-bars").innerHTML = '<p class="muted">載入雲端分析資料中...</p>';
+
+      try {
+        const allDaysItems = await Promise.all(
+          dates.map(d => fetchDateItems(d, forceRefresh || d === baseDate))
+        );
+        setCloudStatus(true, "正常連線");
+
+        const subjectMap = {};
+        const dailySeries = {};
+
+        allDaysItems.forEach((items, dayIdx) => {
+          const sessions = items.filter(i => i.type === "SESSION");
+          const events = items.filter(i => i.type === "EVENT");
+
+          const eventCountBySession = {};
+          events.forEach(e => {
+            const sid = String(e.session_id);
+            eventCountBySession[sid] = (eventCountBySession[sid] || 0) + 1;
+          });
+
+          sessions.forEach(s => {
+            const subject = s.task_name || "一般專注";
+            const focusMin = Number(s.actual_sec || 0) / 60;
+            const distCount = eventCountBySession[String(s.session_id)] || 0;
+
+            if (!subjectMap[subject]) {
+              subjectMap[subject] = { subject, focus_min: 0, sessions: 0, distractions: 0 };
+            }
+            subjectMap[subject].focus_min += focusMin;
+            if (s.status === "COMPLETED") subjectMap[subject].sessions += 1;
+            subjectMap[subject].distractions += distCount;
+
+            if (!dailySeries[subject]) {
+              dailySeries[subject] = new Array(dates.length).fill(0);
+            }
+            dailySeries[subject][dayIdx] += focusMin;
+          });
+        });
+
+        const list = Object.values(subjectMap)
+          .map(s => ({ ...s, focus_min: Number(s.focus_min.toFixed(1)) }))
+          .sort((a, b) => b.focus_min - a.focus_min);
+
+        const top = Math.max(1, ...list.map(s => s.focus_min));
+        $("subject-bars").innerHTML = list.length ? list.map((s, i) => `
+          <div class="stat-row">
+            <div class="top"><b>${esc(s.subject)}</b><span>${s.focus_min} 分</span></div>
+            <div class="bar"><div style="width:${(s.focus_min / top * 100).toFixed(1)}%;background:${PALETTE[i % PALETTE.length]}"></div></div>
+            <div class="meta">${s.sessions} 顆已完成蕃茄鐘・分心 ${s.distractions} 次</div>
+          </div>
+        `).join("") : '<p class="muted">這段期間還沒有專注紀錄</p>';
+
+        const names = Object.keys(dailySeries);
+        const datasets = names.map((name, i) => ({
+          label: name,
+          data: dailySeries[name].map(v => Number(v.toFixed(1))),
+          backgroundColor: PALETTE[i % PALETTE.length],
+          borderRadius: 6
+        }));
+
+        if (dailyChart) dailyChart.destroy();
+        dailyChart = new Chart($("dailyChart"), {
+          type: "bar",
+          data: {
+            labels: dates.map(d => d.slice(5)),
+            datasets: datasets.length ? datasets : [{ label: "專注分鐘", data: dates.map(() => 0), backgroundColor: "#334155" }]
+          },
+          options: {
+            responsive: true,
+            scales: {
+              x: { stacked: true, grid: { color: "rgba(148, 163, 184, 0.1)" } },
+              y: { stacked: true, beginAtZero: true, grid: { color: "rgba(148, 163, 184, 0.12)" } }
+            },
+            plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1" } } }
+          }
+        });
+      } catch (err) {
+        console.error(err);
+        setCloudStatus(false, "無法連線至 AWS");
+        $("subject-bars").innerHTML = '<p class="muted">無法載入雲端分析資料，請稍後再試</p>';
+      }
+    }
+
+    // ---------- 事件綁定 ----------
+    datePicker.addEventListener("change", () => {
+      loadCloudData(true);
+      if ($("page-stats").classList.contains("active")) loadStats(false);
+    });
+
+    $("refresh-btn").addEventListener("click", async () => {
+      dayCache.clear();
+      await loadCloudData(true);
+      if ($("page-stats").classList.contains("active")) await loadStats(true);
+      toast("🔄 已重新同步雲端資料");
+    });
+
+    document.querySelectorAll(".range-btns button").forEach(b => {
+      b.onclick = () => {
+        document.querySelectorAll(".range-btns button").forEach(x => x.classList.toggle("on", x === b));
+        statsDays = Number(b.dataset.days);
+        loadStats(false);
+      };
+    });
+
+    document.querySelectorAll("nav.tabs button").forEach(b => {
+      b.onclick = () => {
+        document.querySelectorAll("nav.tabs button").forEach(x => x.classList.toggle("active", x === b));
+        document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === "page-" + b.dataset.page));
+        if (b.dataset.page === "stats") loadStats(false);
+        window.scrollTo(0, 0);
+      };
+    });
+
+    // 初次載入與自動更新
+    loadCloudData(true);
+    setInterval(() => loadCloudData(true), 30000);
+  </script>
+</body>
+</html>

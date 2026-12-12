@@ -20,3 +20,5 @@ data/*.sqlite3
 Thumbs.db
 .vscode/
 .idea/
+# 小遊戲最高分紀錄（每台機器各自保存）
+data/game_scores.json

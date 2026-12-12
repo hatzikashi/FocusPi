@@ -16,3 +16,7 @@ numpy<2
 opencv-python==4.11.0.86
 opencv-contrib-python==4.11.0.86
 # 樹莓派鏡頭 picamera2 請用 apt 安裝：sudo apt install -y python3-picamera2
+
+# === 小遊戲 ===
+pygame-ce>=2.5
+# 樹莓派按鈕：Raspberry Pi OS 已內建 gpiozero；中文字型請 sudo apt install -y fonts-noto-cjk
